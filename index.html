@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LIFF Tool</title>
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <style>
+        body { 
+            font-family: sans-serif; 
+            background-color: #1a1a1a; 
+            color: #fff; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            margin: 0;
+        }
+        .container { 
+            background-color: #2d2d2d; 
+            padding: 30px; 
+            border-radius: 16px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5); 
+            width: 90%; 
+            max-width: 450px; 
+            text-align: center; 
+        }
+        h2 { margin-top: 0; font-size: 24px; }
+        .token-area { 
+            background-color: #3d3d3d; 
+            padding: 10px; 
+            border-radius: 8px; 
+            margin-bottom: 15px; 
+        }
+        .token-area input {
+            width: 100%; padding: 8px; box-sizing: border-box; background: #1a1a1a; color: #fff; border: 1px solid #555; border-radius: 4px; text-align: center;
+        }
+        textarea { 
+            width: 100%; 
+            height: 100px; 
+            padding: 12px; 
+            box-sizing: border-box; 
+            border: none; 
+            border-radius: 8px; 
+            font-size: 16px; 
+            resize: none;
+            margin-bottom: 15px;
+            background-color: #fff;
+            color: #000;
+        }
+        .counter { 
+            font-size: 48px; 
+            color: #00E676; 
+            margin: 15px 0; 
+            font-weight: bold; 
+        }
+        button { 
+            width: 100%; 
+            padding: 14px; 
+            font-size: 18px; 
+            font-weight: bold; 
+            color: white; 
+            border: none; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            margin-bottom: 12px; 
+            transition: background 0.2s;
+        }
+        .btn-fast { background-color: #00C853; }
+        .btn-fast:hover { background-color: #00B248; }
+        .btn-share { background-color: #00E676; color: #000; }
+        .btn-share:hover { background-color: #00C853; }
+        button:disabled { background-color: #555 !important; color: #aaa !important; cursor: not-allowed; }
+        #status { font-size: 14px; color: #aaa; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🚀 LIFF Tool</h2>
+
+    <div class="token-area">
+        <input type="password" id="authToken" placeholder="🔒 利用トークンを入力" oninput="validateToken()">
+        <div id="authMessage" style="font-size: 12px; color: #ff5252; margin-top: 5px; font-weight: bold;">認証を行ってください</div>
+    </div>
+
+    <div style="margin-bottom: 10px; text-align: left; font-size: 12px; color: #aaa;">
+        <label>送信件数: </label>
+        <input type="number" id="batchSize" value="15" min="1" style="width: 60px; background: #333; color: #fff; border: 1px solid #555; border-radius: 4px; padding: 2px 5px;" disabled>
+    </div>
+
+    <textarea id="message" placeholder="メッセージを入力してください" disabled>テストメッセージ！</textarea>
+
+    <div class="counter" id="countDisplay">0</div>
+
+    <button id="fastSendBtn" class="btn-fast" onclick="startFastSend()" disabled>100ms送信開始</button>
+    <button id="shareSendBtn" class="btn-share" onclick="startShareSend()" disabled>シェア送信</button>
+
+    <div id="status">準備中...</div>
+</div>
+
+<script>
+    const LIFF_ID = '2010361083-79vEBwdx';
+    const CORRECT_TOKEN = '2010361083-79vEBwdx';
+    let isSending = false;
+
+    // LIFF初期化
+    liff.init({ liffId: LIFF_ID })
+        .then(() => {
+            document.getElementById('status').innerText = "準備完了";
+            if (!liff.isLoggedIn()) {
+                liff.login();
+            }
+        })
+        .catch((err) => {
+            document.getElementById('status').innerText = "初期化失敗: " + err;
+        });
+
+    // トークン検証
+    function validateToken() {
+        const inputToken = document.getElementById('authToken').value;
+        const authMessage = document.getElementById('authMessage');
+        const messageInput = document.getElementById('message');
+        const batchSizeInput = document.getElementById('batchSize');
+        const fastSendBtn = document.getElementById('fastSendBtn');
+        const shareSendBtn = document.getElementById('shareSendBtn');
+
+        if (inputToken === CORRECT_TOKEN) {
+            authMessage.innerText = "⭕ 認証成功";
+            authMessage.style.color = "#00E676";
+            messageInput.disabled = false;
+            batchSizeInput.disabled = false;
+            fastSendBtn.disabled = false;
+            shareSendBtn.disabled = false;
+        } else {
+            authMessage.innerText = "❌ トークンが一致しません";
+            authMessage.style.color = "#ff5252";
+            messageInput.disabled = true;
+            batchSizeInput.disabled = true;
+            fastSendBtn.disabled = true;
+            shareSendBtn.disabled = true;
+        }
+    }
+
+    // ディレイ用の補助関数（途中で止まる現象を防止する）
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    // 100ms高速連投メインロジック
+    async function startFastSend() {
+        if (isSending) return;
+        
+        const messageText = document.getElementById('message').value;
+        const totalMessages = parseInt(document.getElementById('batchSize').value);
+        const countDisplay = document.getElementById('countDisplay');
+        const statusDiv = document.getElementById('status');
+
+        if (!messageText) {
+            alert('メッセージを入力してください');
+            return;
+        }
+
+        isSending = true;
+        document.getElementById('fastSendBtn').disabled = true;
+        
+        // 💡 1つの塊に繋がらないよう、完全に「1つのフキダシ分」の単発配列をループ毎に投げる
+        const singlePayload = [{
+            type: 'text',
+            text: messageText
+        }];
+
+        statusDiv.innerText = "高速送信セークエンス実行中...";
+
+        for (let i = 1; i <= totalMessages; i++) {
+            try {
+                // PCブラウザ環境かLINE内かで挙動を最適化
+                if (liff.isInClient()) {
+                    await liff.sendMessages(singlePayload);
+                } else {
+                    // PCブラウザからポップアップを介して割り込み実行
+                    await liff.shareTargetPicker(singlePayload);
+                }
+                
+                countDisplay.innerText = i;
+                
+                // 💡 途中で処理が詰まって止まるのを防ぐための100msウェイト
+                await sleep(100); 
+                
+            } catch (error) {
+                console.error(error);
+                statusDiv.innerText = `エラー検出時にスキップ: ${error.message}`;
+                // エラー時も即時停止させず、少し休ませて（200ms）次を強制再開
+                await sleep(200);
+            }
+        }
+
+        statusDiv.innerText = "送信完了";
+        document.getElementById('fastSendBtn').disabled = false;
+        isSending = false;
+    }
+
+    // 標準シェア送信
+    async function startShareSend() {
+        const messageText = document.getElementById('message').value;
+        const totalMessages = parseInt(document.getElementById('batchSize').value);
+        const statusDiv = document.getElementById('status');
+
+        if (!messageText) return;
+
+        statusDiv.innerText = "シェアピッカー起動中...";
+        
+        // 制限のない環境下で一撃でバラバラに流し込むための純粋な配列構築
+        const messageArray = Array(totalMessages).fill(null).map(() => ({
+            type: 'text',
+            text: messageText
+        }));
+
+        try {
+            await liff.shareTargetPicker(messageArray);
+            statusDiv.innerText = "シェア処理完了";
+        } catch (error) {
+            statusDiv.innerText = `エラー: ${error.message}`;
+        }
+    }
+</script>
+
+</body>
+</html>
